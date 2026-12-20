@@ -105,14 +105,14 @@ enum Command {
     },
     /// Read-only local hunting and aggregate analysis of historical web logs.
     /// These subcommands are flattened to the top level (for example
-    /// `shenron hunt`); the separate `production` namespace exposes response-sizes only.
+    /// `shenron hunt`); the separate `production` namespace exposes selected measurements.
     #[command(flatten)]
     Production(ProductionCommand),
-    /// Namespaced entry point for response-size measurements.
+    /// Namespaced entry point for selected production measurements.
     #[command(name = "production")]
     ProductionNamespace {
         #[command(subcommand)]
-        command: ResponseSizesCommand,
+        command: ProductionNamespaceCommand,
     },
     /// Build, review, and export defensive candidates. Never deploys controls.
     Candidate {
@@ -487,6 +487,8 @@ enum ProductionCommand {
     RequestAnomalies(RequestAnomaliesArgs),
     /// Observe paths with few successful sources and prior probe-shaped activity.
     RareSuccess(RareSuccessArgs),
+    /// Compare successful script responses with local baseline logs.
+    NewScripts(NewScriptsArgs),
     /// Count bounded field-value frequencies without inferring intent or automation.
     Stack(StackArgs),
     /// Compare request-adjusted response sizes without inferring content or disclosure.
@@ -861,6 +863,36 @@ struct RareSuccessArgs {
 }
 
 #[derive(Debug, clap::Args)]
+struct NewScriptsArgs {
+    #[arg(long)]
+    input: PathBuf,
+    /// Baseline log file or directory. Repeat to compare against several inputs.
+    #[arg(long, required = true)]
+    baseline_input: Vec<PathBuf>,
+    #[arg(long, value_enum, default_value_t = InputFormat::Auto)]
+    format: InputFormat,
+    #[arg(long)]
+    output: Option<PathBuf>,
+    /// Inclusive UTC start for the current input only.
+    #[arg(long, value_parser = parse_rfc3339_utc)]
+    from: Option<DateTime<Utc>>,
+    /// Inclusive UTC end for the current input only.
+    #[arg(long, value_parser = parse_rfc3339_utc)]
+    to: Option<DateTime<Utc>>,
+    /// Verify forwarded clients only behind explicitly trusted peers.
+    #[arg(long, value_name = "IP_OR_CIDR")]
+    trusted_proxy: Vec<TrustedProxy>,
+    #[arg(long)]
+    show_paths: bool,
+    #[arg(long)]
+    show_source_ips: bool,
+    #[arg(long, value_enum, default_value_t = DailyOutputFormat::Text)]
+    output_format: DailyOutputFormat,
+    #[command(flatten)]
+    options: shenron::new_scripts::Options,
+}
+
+#[derive(Debug, clap::Args)]
 struct RequestAnomaliesArgs {
     #[arg(long)]
     input: PathBuf,
@@ -1030,7 +1062,9 @@ enum ExplainOutputFormat {
 }
 
 #[derive(Debug, Subcommand)]
-enum ResponseSizesCommand {
+enum ProductionNamespaceCommand {
+    /// Compare successful script responses with local baseline logs.
+    NewScripts(NewScriptsArgs),
     /// Compare request-adjusted sizes and character positions from a local corpus.
     ResponseSizes(ResponseSizesArgs),
 }
@@ -1372,12 +1406,16 @@ fn main() -> Result<()> {
         Command::ValidateRules { rules } => validate(&rules),
         Command::Disposition { command } => run_disposition(command),
         Command::ProductionNamespace {
-            command: ResponseSizesCommand::ResponseSizes(args),
+            command: ProductionNamespaceCommand::ResponseSizes(args),
         } => run_response_sizes(args),
+        Command::ProductionNamespace {
+            command: ProductionNamespaceCommand::NewScripts(args),
+        } => run_new_scripts(args),
         Command::Production(command) => match command {
             ProductionCommand::Ioc(args) => run_ioc(args),
             ProductionCommand::RequestAnomalies(args) => run_request_anomalies(args),
             ProductionCommand::RareSuccess(args) => run_rare_success(args),
+            ProductionCommand::NewScripts(args) => run_new_scripts(args),
             ProductionCommand::Stack(args) => run_stack(args),
             ProductionCommand::ResponseSizes(args) => run_response_sizes(args),
             ProductionCommand::IdentifierAccess(args) => run_identifier_access(args),
@@ -1853,6 +1891,53 @@ fn run_stack(args: StackArgs) -> Result<()> {
             serde_json::to_writer_pretty(
                 io::stdout().lock(),
                 &shenron::stack::display(&report, args.show_values, &args.options),
+            )?;
+            println!();
+            Ok(())
+        }
+    }
+}
+
+fn run_new_scripts(args: NewScriptsArgs) -> Result<()> {
+    use shenron::new_scripts::{self, Input};
+    let resolve = |path| {
+        Ok(Input {
+            path,
+            profile: args.format.telemetry_profile_for_input(path)?,
+        })
+    };
+    let input = resolve(&args.input)?;
+    let baseline = args
+        .baseline_input
+        .iter()
+        .map(|path| resolve(path))
+        .collect::<Result<Vec<_>>>()?;
+    let report = new_scripts::run(
+        input,
+        &baseline,
+        &HuntTimeRange {
+            from: args.from,
+            to: args.to,
+        },
+        &TrustedProxySet::new(args.trusted_proxy),
+        &args.options,
+        args.output.as_deref(),
+    )?;
+    let show_paths = args.show_paths;
+    let show_sources = args.show_source_ips;
+    let limit = args.options.max_rows_per_host;
+    match args.output_format {
+        DailyOutputFormat::Text => new_scripts::write_text(
+            io::stdout().lock(),
+            &report,
+            show_paths,
+            show_sources,
+            limit,
+        ),
+        DailyOutputFormat::Json => {
+            serde_json::to_writer_pretty(
+                io::stdout().lock(),
+                &new_scripts::display(&report, show_paths, show_sources, limit),
             )?;
             println!();
             Ok(())

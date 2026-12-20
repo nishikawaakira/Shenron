@@ -203,6 +203,7 @@ post-hunt Slack notification).
 | `concentration` | Request-volume distribution without CTI; `--path` / `--path-prefix` / `--source-ip` focus |
 | `stack` | [Stack field-value frequencies](docs/stack.md) with bounded private rare/top lists, canonical source counts and value-free sanitized/default output |
 | `rare-success` | [Count paths with few successful sources](docs/rare-success.md) and dated prior probe-shaped observations; bounded private evidence and aggregate-only default output |
+| `new-scripts` / `production new-scripts` | [Compare script 2xx response patterns with a local baseline](docs/new-scripts.md) to prioritize human review |
 | `request-anomalies` | [Count encoding shapes and request-line forms](docs/request-anomalies.md), including command-local Combined recovery; aggregate-only by default, without inferring exploitation |
 | `ioc` | [Match operator-provided local indicators](docs/ioc.md) against historical logs with bounded private evidence and counts-only sanitized output; no compromise or attribution determination |
 | `probe-sources` | [Bounded per-source request-shape observations](docs/probe-sources.md), with an offline path catalog, auditable review conditions and private opt-in details; not blocking recommendations |

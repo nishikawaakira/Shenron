@@ -3,6 +3,12 @@
 Notable, operator-facing changes. Dates are UTC. Analysis stays offline by
 default and COUNT-only; see the README for the full invariants.
 
+## [Unreleased]
+
+### Added
+
+- Offline `new-scripts` compares script 2xx responses across normalized hosts and highlights small, variable responses and hidden file names for human review. It reserves `--max-paths` for keys with a 2xx, tracks earlier requests separately under `--max-pending-paths`, and excludes HEAD and 206 responses from size statistics. It warns about overlapping periods and discloses omissions and uncertain counts. Paths, sources, and examples stay private by default.
+
 ## [0.5.0] - 2026-11-25
 
 ### Changed
