@@ -20,6 +20,7 @@ pub mod kev;
 pub mod lab;
 pub mod lab_cli;
 pub mod minimum_telemetry;
+pub mod new_scripts;
 pub mod nuclei;
 pub mod observation_store;
 pub mod output;
